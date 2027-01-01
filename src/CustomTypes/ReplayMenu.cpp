@@ -5,6 +5,7 @@
 #include "GlobalNamespace/MainFlowCoordinator.hpp"
 #include "GlobalNamespace/MultiplayerLevelSelectionFlowCoordinator.hpp"
 #include "GlobalNamespace/ScoreModel.hpp"
+#include "HMUI/HoverHintController.hpp"
 #include "UnityEngine/Resources.hpp"
 #include "UnityEngine/UI/ContentSizeFitter.hpp"
 #include "VRUIControls/VRGraphicRaycaster.hpp"
@@ -30,7 +31,7 @@ using namespace UnityEngine;
 Replay::MenuView* Replay::MenuView::instance = nullptr;
 
 static ConstString RecordingHint = "Install BeatLeader or ScoreSaber to record replays";
-static ConstString UnreadableHint = "The replays for this map couldn't be read";
+static ConstString UnreadableHint = "No replays could be loaded for this map";
 
 GameObject* canvas;
 StandardLevelDetailView* levelView;
@@ -41,6 +42,11 @@ static StringW QueueButtonText() {
 
 static void OnReplayButtonClick() {
     Replay::MenuView::Present();
+    if (Manager::GetReplaysCount() > 0)
+        return;
+    // the game only shows hints when the pointer enters, and it's already on the button
+    auto hint = canvas->GetComponentInChildren<HMUI::HoverHint*>();
+    hint->_hoverHintController->ShowHint(hint);
 }
 
 static void OnWatchButtonClick() {
