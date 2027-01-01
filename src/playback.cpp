@@ -344,12 +344,16 @@ static PracticeSettings* CreatePracticeSettings() {
     return info.practice ? PracticeSettings::New_ctor(info.startTime, info.speed) : nullptr;
 }
 
-void Playback::ProcessStart(GameplayModifiers*& modifiers, PracticeSettings*& practice, PlayerSpecificSettings* player) {
+void Playback::Reset() {
     Events::notes.clear();
     Events::wallEndTime = 0;
     Events::wallEnergyLoss = 0;
 
     Frames::lastCutTime = -9999;
+}
+
+void Playback::ProcessStart(GameplayModifiers*& modifiers, PracticeSettings*& practice, PlayerSpecificSettings* player) {
+    Reset();
 
     if (!Manager::Replaying())
         return;

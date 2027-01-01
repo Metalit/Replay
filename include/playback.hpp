@@ -21,6 +21,7 @@ namespace Playback {
     void AddNoteController(GlobalNamespace::NoteController* note);
     void RemoveNoteController(GlobalNamespace::NoteController* note);
 
+    void Reset();
     void ProcessStart(
         GlobalNamespace::GameplayModifiers*& modifiers, GlobalNamespace::PracticeSettings*& practice, GlobalNamespace::PlayerSpecificSettings* player
     );
