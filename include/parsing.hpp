@@ -22,7 +22,8 @@ namespace Parsing {
 
     void CheckErrorState(std::istream& input, std::string hint = "unspecified");
 
-    std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> GetReplays(GlobalNamespace::BeatmapKey beatmap);
+    std::vector<std::string> FindReplays(GlobalNamespace::BeatmapKey beatmap);
+    std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> ReadReplays(std::vector<std::string> const& paths);
 
     void PreProcess(Replay::Data& replay);
     void CheckForQuit(Replay::Info& info, float songLength);

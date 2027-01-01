@@ -22,6 +22,7 @@ static bool rendering = false;
 static bool started = false;
 static bool paused = false;
 
+static std::vector<std::string> unreadReplays;
 static std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> replays;
 static std::map<std::string, std::shared_ptr<Replay::Data>> tempReplays;
 static bool local = true;
@@ -30,6 +31,13 @@ static bool hasRotations = false;
 static bool cancelPresentation = false;
 
 std::map<std::string, std::vector<std::function<void(char const*, size_t)>>> Manager::customDataCallbacks;
+
+// reading them can take long enough to freeze the menu, so that waits until one is opened
+static std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>>& GetReplays() {
+    if (!unreadReplays.empty())
+        replays = Parsing::ReadReplays(std::exchange(unreadReplays, {}));
+    return replays;
+}
 
 static void SelectFromConfig(int index, bool render) {
     logger.debug("selecting level, render: {}, index: {}", render, index);
@@ -94,7 +102,7 @@ void Manager::SaveCurrentLevelInConfig() {
     level.ReplayDesc = fmt::format("{} {}", info.source, Utils::GetStatusString(info));
     level.Temporary = !AreReplaysLocal();
     if (level.Temporary)
-        tempReplays[level.ReplayHash] = replays[0].second;
+        tempReplays[level.ReplayHash] = GetReplays()[0].second;
 
     getConfig().RenderQueue.SetValue(levels);
 }
@@ -131,6 +139,7 @@ void Manager::ClearLevelsFromConfig() {
 }
 
 void Manager::SetExternalReplay(std::string path, std::shared_ptr<Replay::Data> replay) {
+    unreadReplays.clear();
     replays = {{path, replay}};
     local = false;
     Replay::MenuView::GetInstance()->UpdateUI(false);
@@ -141,17 +150,18 @@ bool Manager::AreReplaysLocal() {
 }
 
 int Manager::GetReplaysCount() {
-    return replays.size();
+    return GetReplays().size();
 }
 
 void Manager::SelectReplay(int index) {
-    getConfig().LastReplayHash.SetValue(replays[index].second->info.hash);
+    getConfig().LastReplayHash.SetValue(GetReplays()[index].second->info.hash);
 }
 
 int Manager::GetSelectedIndex() {
     if (!AreReplaysLocal())
         return 0;
     // should never be called with empty replays vector
+    auto& replays = GetReplays();
     std::string hash = getConfig().LastReplayHash.GetValue();
     for (int i = 0; i < replays.size(); i++) {
         if (replays[i].second->info.hash == hash)
@@ -161,7 +171,7 @@ int Manager::GetSelectedIndex() {
 }
 
 void Manager::StartReplay(bool render) {
-    if (replays.empty())
+    if (GetReplays().empty())
         return;
     logger.info("Starting replay, rendering: {}", render);
 
@@ -204,10 +214,11 @@ void Manager::CameraFinished() {
 }
 
 Replay::Data& Manager::GetCurrentReplay() {
-    return *replays[GetSelectedIndex()].second;
+    return *GetReplays()[GetSelectedIndex()].second;
 }
 
 void Manager::DeleteCurrentReplay() {
+    auto& replays = GetReplays();
     auto replay = replays.begin() + GetSelectedIndex();
     try {
         std::filesystem::remove(replay->first);
@@ -261,11 +272,12 @@ ON_EVENT(MetaCore::Events::MapSelected) {
     if (Replay::MenuView::Presented())  // happens on level end
         return;
     auto map = MetaCore::Songs::GetSelectedKey();
-    replays = Parsing::GetReplays(map);
+    replays.clear();
+    unreadReplays = Parsing::FindReplays(map);
     local = true;
     hasRotations = map.beatmapCharacteristic->_containsRotationEvents;
     Replay::MenuView::CreateShortcut();
-    Replay::MenuView::SetEnabled(!replays.empty());
+    Replay::MenuView::SetEnabled(!unreadReplays.empty());
 }
 
 ON_EVENT(MetaCore::Events::MapStarted) {
