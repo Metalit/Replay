@@ -101,7 +101,24 @@ static std::string GetSSReplaysPath() {
     return path;
 }
 
-static void GetReqlays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>>& replays) {
+// listing a folder is slow, so only do it again once files were added or removed
+static std::vector<std::filesystem::path> const& GetFiles(std::string const& folder) {
+    static std::map<std::string, std::pair<std::filesystem::file_time_type, std::vector<std::filesystem::path>>> cache;
+
+    auto modified = std::filesystem::last_write_time(folder);
+    auto& [listed, files] = cache[folder];
+    if (listed != modified) {
+        files.clear();
+        for (auto const& entry : std::filesystem::directory_iterator(folder)) {
+            if (!entry.is_directory())
+                files.emplace_back(entry.path());
+        }
+        listed = modified;
+    }
+    return files;
+}
+
+static void FindReqlays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::string>& paths) {
     std::vector<std::string> tests;
 
     std::string hash = MetaCore::Songs::GetHash(beatmap);
@@ -112,18 +129,12 @@ static void GetReqlays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::pai
     tests.emplace_back(reqlayName + ReqlaySuffix2);
     logger.debug("searching for reqlays with name {}", reqlayName);
     for (auto& path : tests) {
-        try {
-            if (fileexists(path)) {
-                replays.emplace_back(path, Parsing::ReadReqlay(path));
-                logger.info("Read reqlay from {}", path);
-            }
-        } catch (std::exception const& e) {
-            logger.error("Error reading reqlay from {}: {}", path, e.what());
-        }
+        if (fileexists(path))
+            paths.emplace_back(path);
     }
 }
 
-static void GetBSORs(GlobalNamespace::BeatmapKey beatmap, std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>>& replays) {
+static void FindBSORs(GlobalNamespace::BeatmapKey beatmap, std::vector<std::string>& paths) {
     std::string diffName = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(beatmap.difficulty);
     if (diffName == "Unknown")
         diffName = "Error";
@@ -137,20 +148,13 @@ static void GetBSORs(GlobalNamespace::BeatmapKey beatmap, std::vector<std::pair<
     std::string search = fmt::format("{}-{}-{}", diffName, characteristic, hash);
     logger.debug("searching for bl replays with string {}", search);
 
-    for (auto const& entry : std::filesystem::directory_iterator(GetBSORsPath())) {
-        auto path = entry.path();
-        try {
-            if (!entry.is_directory() && path.extension() == BSORSuffix && path.stem().string().find(search) != std::string::npos) {
-                replays.emplace_back(path.string(), Parsing::ReadBSOR(path.string()));
-                logger.info("Read bsor from {}", path.string());
-            }
-        } catch (std::exception const& e) {
-            logger.error("Error reading bsor from {}: {}", path.string(), e.what());
-        }
+    for (auto const& path : GetFiles(GetBSORsPath())) {
+        if (path.extension() == BSORSuffix && path.stem().string().find(search) != std::string::npos)
+            paths.emplace_back(path.string());
     }
 }
 
-static void GetSSReplays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>>& replays) {
+static void FindSSReplays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::string>& paths) {
     std::string diffName = GlobalNamespace::BeatmapDifficultySerializedMethods::SerializedName(beatmap.difficulty);
     std::string characteristic = beatmap.beatmapCharacteristic->serializedName;
     std::string levelHash = beatmap.levelId;
@@ -163,34 +167,50 @@ static void GetSSReplays(GlobalNamespace::BeatmapKey beatmap, std::vector<std::p
     std::string ending = fmt::format("-{}-{}-{}", diffName, characteristic, levelHash);
     logger.debug("searching for ss replays with string {}", ending);
 
-    for (auto const& entry : std::filesystem::directory_iterator(GetSSReplaysPath())) {
-        auto path = entry.path();
-        try {
-            if (!entry.is_directory() && path.extension() == SSSuffix && path.stem().string().ends_with(ending)) {
-                replays.emplace_back(path.string(), Parsing::ReadScoresaber(path.string()));
-                logger.info("Read scoresaber replay from {}", path.string());
-            }
-        } catch (std::exception const& e) {
-            logger.error("Error reading scoresaber replay from {}: {}", path.string(), e.what());
-        }
+    for (auto const& path : GetFiles(GetSSReplaysPath())) {
+        if (path.extension() == SSSuffix && path.stem().string().ends_with(ending))
+            paths.emplace_back(path.string());
     }
 }
 
-std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> Parsing::GetReplays(GlobalNamespace::BeatmapKey beatmap) {
+std::vector<std::string> Parsing::FindReplays(GlobalNamespace::BeatmapKey beatmap) {
     if (!beatmap.IsValid())
         return {};
     logger.debug("search replays {}", beatmap.SerializedName());
 
-    std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> replays;
+    std::vector<std::string> paths;
 
     if (std::filesystem::exists(GetReqlaysPath()))
-        GetReqlays(beatmap, replays);
+        FindReqlays(beatmap, paths);
 
     if (std::filesystem::exists(GetBSORsPath()))
-        GetBSORs(beatmap, replays);
+        FindBSORs(beatmap, paths);
 
     if (std::filesystem::exists(GetSSReplaysPath()))
-        GetSSReplays(beatmap, replays);
+        FindSSReplays(beatmap, paths);
+
+    return paths;
+}
+
+static std::shared_ptr<Replay::Data> ReadReplay(std::string const& path) {
+    if (path.ends_with(BSORSuffix))
+        return Parsing::ReadBSOR(path);
+    if (path.ends_with(SSSuffix))
+        return Parsing::ReadScoresaber(path);
+    return Parsing::ReadReqlay(path);
+}
+
+std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> Parsing::ReadReplays(std::vector<std::string> const& paths) {
+    std::vector<std::pair<std::string, std::shared_ptr<Replay::Data>>> replays;
+
+    for (auto const& path : paths) {
+        try {
+            replays.emplace_back(path, ReadReplay(path));
+            logger.info("Read replay from {}", path);
+        } catch (std::exception const& e) {
+            logger.error("Error reading replay from {}: {}", path, e.what());
+        }
+    }
 
     return replays;
 }

@@ -348,6 +348,10 @@ void Replay::MenuView::CheckMultiplayer() {
 void Replay::MenuView::Present() {
     if (Presented())
         return;
+    if (Manager::GetReplaysCount() == 0) {
+        SetEnabled(false);
+        return;
+    }
     auto flowCoordinator = BSML::Helpers::GetMainFlowCoordinator()->YoungestChildFlowCoordinatorOrSelf();
     flowCoordinator->showBackButton = true;
     flowCoordinator->PresentViewController(GetInstance(), nullptr, HMUI::ViewController::AnimationDirection::Horizontal, false);
