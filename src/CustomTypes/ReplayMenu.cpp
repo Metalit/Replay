@@ -30,6 +30,7 @@ using namespace UnityEngine;
 Replay::MenuView* Replay::MenuView::instance = nullptr;
 
 static ConstString RecordingHint = "Install BeatLeader or ScoreSaber to record replays";
+static ConstString UnreadableHint = "The replays for this map couldn't be read";
 
 GameObject* canvas;
 StandardLevelDetailView* levelView;
@@ -328,15 +329,19 @@ void Replay::MenuView::SetEnabled(bool value) {
     canvas->transform->parent->GetComponent<RectTransform*>()->anchoredPosition = {xpos, -55};
 }
 
-void Replay::MenuView::DisableWithRecordingHint() {
+static void DisableWithHint(StringW text) {
     if (!canvas)
         return;
     auto replayButton = canvas->GetComponentInChildren<UI::Button*>();
     replayButton->interactable = false;
     if (auto hint = replayButton->GetComponent<HMUI::HoverHint*>())
-        hint->text = RecordingHint;
+        hint->text = text;
     else
-        BSML::Lite::AddHoverHint(replayButton, RecordingHint);
+        BSML::Lite::AddHoverHint(replayButton, text);
+}
+
+void Replay::MenuView::DisableWithRecordingHint() {
+    DisableWithHint(RecordingHint);
 }
 
 void Replay::MenuView::CheckMultiplayer() {
@@ -349,7 +354,7 @@ void Replay::MenuView::Present() {
     if (Presented())
         return;
     if (Manager::GetReplaysCount() == 0) {
-        SetEnabled(false);
+        DisableWithHint(UnreadableHint);
         return;
     }
     auto flowCoordinator = BSML::Helpers::GetMainFlowCoordinator()->YoungestChildFlowCoordinatorOrSelf();
