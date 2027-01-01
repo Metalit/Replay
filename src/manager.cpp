@@ -327,6 +327,9 @@ ON_EVENT(MetaCore::Events::MapEnded) {
 }
 
 ON_EVENT(MetaCore::Events::GameplaySceneEnded) {
+    // notes can still spawn between MapRestarted and this
+    Playback::Reset();
+
     if (MetaCore::Internals::mapWasRestarted)
         return;
 
